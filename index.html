@@ -1,0 +1,272 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>JFAAC Katsutadai Attendance</title>
+
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f5f6fa;
+      margin: 0;
+      padding: 20px;
+    }
+
+    .container {
+      max-width: 900px;
+      margin: auto;
+      background: white;
+      padding: 25px;
+      border-radius: 12px;
+    }
+
+    h1 {
+      color: #263b63;
+      margin-bottom: 5px;
+    }
+
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 20px 0;
+    }
+
+    .tabs button {
+      padding: 10px 16px;
+      border: 1px solid #263b63;
+      background: white;
+      color: #263b63;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+
+    .tabs button.active {
+      background: #263b63;
+      color: white;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 480px;
+    }
+
+    th, td {
+      padding: 12px 8px;
+      border-bottom: 1px solid #ddd;
+      text-align: center;
+    }
+
+    th:first-child, td:first-child {
+      text-align: left;
+    }
+
+    th {
+      background: #f0f2f7;
+    }
+
+    input[type="checkbox"] {
+      width: 19px;
+      height: 19px;
+      cursor: pointer;
+      accent-color: #263b63;
+    }
+
+    .total {
+      font-weight: bold;
+      background: #edf1f8;
+    }
+
+    .table-wrapper {
+      overflow-x: auto;
+    }
+  </style>
+</head>
+
+<body>
+<div class="container">
+
+  <h1>JFAAC Katsutadai Attendance</h1>
+  <p>Sunday Service Attendance</p>
+
+  <label for="month">Select Month:</label>
+  <input type="month" id="month" value="2026-12">
+
+  <div class="tabs" id="tabs"></div>
+
+  <h2 id="groupTitle"></h2>
+
+  <div class="table-wrapper">
+    <table id="attendanceTable"></table>
+  </div>
+
+</div>
+
+
+<!-- Supabase library -->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+<script>
+  const SUPABASE_URL = "https://jwzujesqwuzgdsnwuqyp.supabase.co";
+  const SUPABASE_KEY = "sb_publishable_2mDK2uVhzEYIUCTZlRK3RA_lZNJEpp4";
+
+  const supabaseClient = window.supabase.createClient(
+    SUPABASE_URL,
+    SUPABASE_KEY
+  );
+
+  console.log("Supabase connected!");
+
+  async function testConnection() {
+    const { data, error } = await supabaseClient
+      .from("ministries")
+      .select("*");
+
+    if (error) {
+      console.error("Supabase error:", error.message);
+    } else {
+      console.log("Supabase data:", data);
+    }
+  }
+
+  testConnection();
+
+
+const members = {
+  "Women R": [],
+  "Women N": ["Sophia", "Miki", "Grace", "LJ"],
+  "Men": ["Yoshi", "Noel", "Bong", "Ronnel"],
+  "Youth": ["Obed", "Joshua", "Daniel", "Mark"],
+  "Kids": ["Hannah", "Samuel", "David", "Esther"]
+};
+
+
+let selectedGroup = "Women R";
+let attendance = {};
+
+function getSundays(month) {
+  const [year, m] = month.split("-").map(Number);
+  const dates = [];
+
+  const date = new Date(year, m - 1, 1);
+
+  while (date.getMonth() === m - 1) {
+    if (date.getDay() === 0) {
+      dates.push(new Date(date));
+    }
+    date.setDate(date.getDate() + 1);
+  }
+
+  return dates;
+}
+
+function renderTabs() {
+  const tabs = document.getElementById("tabs");
+  tabs.innerHTML = "";
+
+  Object.keys(members).forEach(group => {
+    const button = document.createElement("button");
+    button.textContent = group;
+
+    if (group === selectedGroup) {
+      button.classList.add("active");
+    }
+
+    button.onclick = () => {
+      selectedGroup = group;
+      render();
+    };
+
+    tabs.appendChild(button);
+  });
+}
+
+async function loadWomenR() {
+  const { data, error } = await supabaseClient
+    .from("members_name")
+    .select("full_name")
+    .eq("ministry_id", 1)
+    .order("full_name");
+
+  if (error) {
+    console.error(error);
+    return;
+  }
+
+  members["Women R"] = data.map(members_name => members_name.full_name);
+  console.log("AFTER:", members["Women R"]);
+  console.log("ALL MEMBERS:", members);
+
+  renderTable();
+}
+
+function renderTable() {
+  const month = document.getElementById("month").value;
+  const sundays = getSundays(month);
+  const table = document.getElementById("attendanceTable");
+
+  let html = "<tr><th>Name</th>";
+
+  sundays.forEach(date => {
+    html += `<th>${date.getDate()}</th>`;
+  });
+
+  html += "</tr>";
+
+  members[selectedGroup].forEach(name => {
+    html += `<tr><td>${name}</td>`;
+
+    sundays.forEach(date => {
+      const key = `${month}-${selectedGroup}-${name}-${date.getDate()}`;
+      const checked = attendance[key] ? "checked" : "";
+
+      html += `
+        <td>
+          <input type="checkbox"
+            ${checked}
+            onchange="updateAttendance('${key}', this.checked)">
+        </td>`;
+    });
+
+    html += "</tr>";
+  });
+
+  html += `<tr class="total"><td>TOTAL</td>`;
+
+  sundays.forEach(date => {
+    const total = members[selectedGroup].filter(name => {
+      const key = `${month}-${selectedGroup}-${name}-${date.getDate()}`;
+      return attendance[key];
+    }).length;
+
+    html += `<td>${total}</td>`;
+  });
+
+  html += "</tr>";
+
+  table.innerHTML = html;
+}
+
+function updateAttendance(key, checked) {
+  attendance[key] = checked;
+  renderTable();
+}
+
+function render() {
+  renderTabs();
+  document.getElementById("groupTitle").textContent =
+    selectedGroup;
+  loadWomenR();
+}
+
+document.getElementById("month").addEventListener("change", render);
+
+render();
+</script>
+
+
+</body>
+</html>
